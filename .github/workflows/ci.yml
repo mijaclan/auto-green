@@ -1,25 +1,62 @@
+# =============================================================================
+# auto-green CI
+#
+#   总开关（唯一需要改的地方）：
+#     ENABLED: "true"  → 开启，按下面的 cron 定时自动提交，保持常绿
+#     ENABLED: "false" → 关闭，workflow 仍然存在但不会产生任何提交
+#
+#   注意：值必须带双引号，写成字符串 "true" / "false"（写成裸 true 会被 YAML
+#   解析成布尔值，GitHub Actions 的 env 只接受字符串）
+# =============================================================================
 name: ci
 
+env:
+  ENABLED: "true"
+
 on:
+  workflow_dispatch: # 允许手动触发，方便立刻验证开关是否生效
   push:
     branches:
       - main
-#  定时 - 删除#解锁
   schedule:
-    - cron: "0 0 * * *"
+    - cron: "0 0 * * *" # 每天 00:00 UTC（北京时间 08:00）
+
+permissions:
+  contents: write # 允许用 GITHUB_TOKEN 向本仓库推送提交
 
 jobs:
-  autogreen:
+  # job 级 if 读不到 env 上下文，所以先用一个极轻量的 job 把开关值转成 output
+  switch:
+    name: switch
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      enabled: ${{ steps.read.outputs.enabled }}
+    steps:
+      - name: Read ENABLED
+        id: read
+        run: |
+          FLAG=$(printf '%s' "${{ env.ENABLED }}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')
+          echo "总开关 ENABLED = $FLAG"
+          echo "enabled=$FLAG" >> "$GITHUB_OUTPUT"
+
+  autogreen:
+    name: auto-green
+    needs: switch
+    if: ${{ needs.switch.outputs.enabled == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Clone repository
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Auto green
         run: |
           git config --local user.email "2734473891@qq.com"
           git config --local user.name "mijaclan"
-          git remote set-url origin https://${{ github.actor }}:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}
+          git remote set-url origin https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git
           git pull --rebase
           git commit --allow-empty -m "a commit a day keeps your girlfriend away"
           git push
