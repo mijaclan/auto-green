@@ -11,7 +11,7 @@
 name: ci
 
 env:
-  ENABLED: "true"
+  ENABLED: "false"
 
 on:
   workflow_dispatch: # 允许手动触发，方便立刻验证开关是否生效
